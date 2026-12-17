@@ -1,0 +1,38 @@
+services:
+  dropvault:
+    build: .
+    container_name: dropvault
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      DATA_DIR: "/data"
+      TRUST_PROXY: "true"
+      DECOY_UNLOCK_DIGEST: "${DECOY_UNLOCK_DIGEST:-}"
+      STORAGE_QUOTA_BYTES: "${STORAGE_QUOTA_BYTES:-}"
+      CRON_INTERVAL_MS: "${CRON_INTERVAL_MS:-3600000}"
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: dropvault-caddy
+    restart: unless-stopped
+    depends_on:
+      - dropvault
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: "${DOMAIN}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

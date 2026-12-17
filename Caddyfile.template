@@ -1,0 +1,10 @@
+{$DOMAIN} {
+    encode zstd gzip
+
+    reverse_proxy {$UPSTREAM:127.0.0.1:3000} {
+        # Flush immediately so SSE URL-import progress streams in real time
+        flush_interval -1
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

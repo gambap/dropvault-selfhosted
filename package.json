@@ -1,0 +1,28 @@
+{
+  "name": "dropvault-selfhosted",
+  "version": "1.0.0",
+  "description": "Self-hosted DropVault — zero-knowledge file hosting, payload delivery, CLI uploads, HTML smuggling packager, and browser tools on any Linux VPS.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "esbuild src/server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.mjs --sourcemap",
+    "start": "node --no-warnings=ExperimentalWarning dist/server.mjs",
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test:smoke": "node --no-warnings=ExperimentalWarning tests/smoke.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.4",
+    "@zip.js/zip.js": "^2.8.26",
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}
