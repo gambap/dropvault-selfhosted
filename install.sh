@@ -439,6 +439,8 @@ sync_repo
 if [ "$MODE" = "docker" ]; then
   install_docker
   $SUDO mkdir -p "$DATA_DIR"
+  # Container runs as unprivileged 'node' user (UID/GID 1000)
+  $SUDO chown -R 1000:1000 "$DATA_DIR"
 
   if [ "$TLS_MODE" = "domain" ] || [ "$TLS_MODE" = "sslip" ]; then
     COMPOSE_FILE="docker-compose.caddy.yml"
