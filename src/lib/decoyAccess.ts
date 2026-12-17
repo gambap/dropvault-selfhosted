@@ -12,6 +12,10 @@ const RATE_PREFIX = 'decoy-rate:';
 const ACCESS_TTL = 60 * 60;
 const RATE_TTL = 15 * 60;
 const MAX_FAILURES = 5;
+// Legacy fallback only for already-initialized instances that upgraded before
+// per-instance decoy patterns existed. Fresh installs always require choosing
+// a unique 3-tile pattern during first-run setup.
+const LEGACY_DEFAULT_DIGEST = '542015f4eabe25384092e9558be6a06f3841ce918c30661c7d85cb12f8af8955';
 const SALT = new TextEncoder().encode('iis-10.0.14393-telemetry');
 
 function clientIp(c: Ctx): string {
@@ -73,7 +77,7 @@ export async function isSetupComplete(env: Env): Promise<boolean> {
   return isSetup === '1';
 }
 
-export async function getExpectedDecoyDigest(env: Env): Promise<string | null> {
+export async function getExpectedDecoyDigest(env: Env): Promise<string> {
   const stored = await env.DB.prepare("SELECT value FROM config WHERE key = 'decoy_unlock_digest'").first<string>('value');
   if (typeof stored === 'string' && /^[0-9a-f]{64}$/i.test(stored.trim())) {
     return stored.trim().toLowerCase();
@@ -81,7 +85,7 @@ export async function getExpectedDecoyDigest(env: Env): Promise<string | null> {
   if (typeof env.DECOY_UNLOCK_DIGEST === 'string' && /^[0-9a-f]{64}$/i.test(env.DECOY_UNLOCK_DIGEST.trim())) {
     return env.DECOY_UNLOCK_DIGEST.trim().toLowerCase();
   }
-  return null;
+  return LEGACY_DEFAULT_DIGEST;
 }
 
 export async function grantDecoyAccess(c: Ctx): Promise<void> {
@@ -118,11 +122,8 @@ export async function unlockDecoy(c: Ctx, sequence: unknown): Promise<'ok' | 'in
   if (await currentFailures(c) >= MAX_FAILURES) return 'limited';
 
   const expected = await getExpectedDecoyDigest(c.env);
-  const valid = Boolean(
-    expected
-    && isValidDecoySequence(sequence)
-    && equalDigest(await computeDecoyDigest(sequence), expected)
-  );
+  const valid = isValidDecoySequence(sequence)
+    && equalDigest(await computeDecoyDigest(sequence), expected);
 
   if (!valid) {
     await recordFailure(c);

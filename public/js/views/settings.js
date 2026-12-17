@@ -87,6 +87,11 @@ export async function renderSettings(appEl, { renderSidebar, bindCommonEvents, s
                                 <h3 class="card-title">IIS Decoy Unlock Pattern</h3>
                                 <p class="card-subtitle">Your private 3-tile click sequence on the IIS Windows Server decoy page. Only a PBKDF2-SHA256 digest is stored on the server.</p>
                             </div>
+                            ${!cfg.has_custom_decoy_pattern ? `
+                                <p id="decoy-legacy-notice" style="margin: 0 0 0.85rem; padding: 0.6rem 0.85rem; border-radius: 10px; background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning-text); font-size: 0.82rem;">
+                                    This instance is still using the legacy default pattern. Click below to set your own unique 3-tile pattern.
+                                </p>
+                            ` : ''}
                             <button type="button" id="decoy-toggle-btn" class="btn btn-secondary">
                                 ${icons.shieldCheck}
                                 <span>Change Decoy Pattern</span>
@@ -267,6 +272,7 @@ export async function renderSettings(appEl, { renderSidebar, bindCommonEvents, s
             try {
                 await api.updateDecoyPattern(pwd, selectedSeq);
                 showToast('IIS decoy unlock pattern updated!');
+                document.getElementById('decoy-legacy-notice')?.remove();
                 editor.style.display = 'none';
                 toggleBtn.style.display = 'inline-flex';
                 pwdInput.value = '';
