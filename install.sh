@@ -28,6 +28,7 @@ PORT="3000"
 DECOY_DIGEST=""
 STORAGE_QUOTA=""
 NON_INTERACTIVE="0"
+REFRESH_CLI=0
 
 # Colors (disabled if stdout is not a terminal)
 if [ -t 1 ]; then
@@ -52,6 +53,7 @@ Options:
   --auto-sslip           Configure instant automatic HTTPS using <vps-ip>.sslip.io (no DNS needed)
   --no-tls               Run plain HTTP without Caddy reverse proxy
   --port <port>          App port (default: 3000; HTTP port when --no-tls is used)
+  --refresh-cli          Replace only the installed management CLI, preserving its settings
   --native               Install native Node.js 22 + systemd service (default, lowest RAM)
   --docker               Install with Docker Compose
   --data-dir <path>      Persistent storage directory (default: /var/lib/dropvault)
@@ -69,6 +71,7 @@ while [ $# -gt 0 ]; do
     --auto-sslip)    TLS_MODE="sslip"; shift ;;
     --no-tls)        TLS_MODE="none"; shift ;;
     --port)          PORT="${2:-3000}"; shift 2 ;;
+    --refresh-cli)   REFRESH_CLI=1; NON_INTERACTIVE=1; shift ;;
     --native)        MODE="native"; shift ;;
     --docker)        MODE="docker"; shift ;;
     --data-dir)      DATA_DIR="${2:-/var/lib/dropvault}"; shift 2 ;;
@@ -187,7 +190,8 @@ else
 fi
 
 # Resolve sslip.io domain if requested
-PUBLIC_IP="$(detect_public_ip)"
+PUBLIC_IP=""
+if [ "$REFRESH_CLI" = 0 ]; then PUBLIC_IP="$(detect_public_ip)"; fi
 if [ "$TLS_MODE" = "sslip" ]; then
   if [[ "$PUBLIC_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$PUBLIC_IP" != "127.0.0.1" ]; then
     DOMAIN="${PUBLIC_IP//./-}.sslip.io"
@@ -321,11 +325,35 @@ open_firewall_ports() {
   fi
 }
 
+# Native installs belong to the service account. Docker and fresh clones use root.
+# Keep Git's ownership checks enabled and never run hooks as an arbitrary owner.
+repo_exec() {
+  local owner metadata_owner
+  owner=$($SUDO stat -c %u -- "$INSTALL_DIR") || return 1
+  metadata_owner=$($SUDO stat -c %u -- "$INSTALL_DIR/.git") || return 1
+  if [ "$owner" != "$metadata_owner" ]; then
+    echo "Ownership differs between $INSTALL_DIR and its .git directory." >&2
+    return 1
+  fi
+  if [ "$owner" = 0 ]; then
+    $SUDO "$@"
+  elif [ "$owner" = "$(id -u "$SERVICE_USER")" ]; then
+    if [ -n "$SUDO" ]; then
+      sudo -H -u "$SERVICE_USER" -- "$@"
+    else
+      runuser -u "$SERVICE_USER" -- "$@"
+    fi
+  else
+    echo "Unexpected owner (UID $owner) for $INSTALL_DIR. Expected root or $SERVICE_USER." >&2
+    return 1
+  fi
+}
+
 sync_repo() {
   if [ -d "${INSTALL_DIR}/.git" ]; then
     info "Updating existing repository in ${INSTALL_DIR}..."
-    $SUDO git -C "$INSTALL_DIR" fetch --depth=1 origin "$REPO_BRANCH"
-    $SUDO git -C "$INSTALL_DIR" reset --hard "origin/${REPO_BRANCH}"
+    repo_exec git -C "$INSTALL_DIR" fetch --depth=1 origin "$REPO_BRANCH"
+    repo_exec git -C "$INSTALL_DIR" reset --hard "origin/${REPO_BRANCH}"
   else
     info "Cloning DropVault Self-Hosted into ${INSTALL_DIR}..."
     $SUDO mkdir -p "$(dirname "$INSTALL_DIR")"
@@ -362,6 +390,9 @@ COMPOSE_FILE="${compose_file}"
 
 if [ "\$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
 
+SERVICE_USER="${SERVICE_USER}"
+$(declare -f repo_exec)
+
 case "\${1:-help}" in
   status)
     if [ "\$MODE" = "docker" ]; then
@@ -387,11 +418,11 @@ case "\${1:-help}" in
     ;;
   update)
     echo "Updating DropVault from GitHub..."
-    \$SUDO git -C "\$INSTALL_DIR" pull --ff-only
+    repo_exec git -C "\$INSTALL_DIR" pull --ff-only
     if [ "\$MODE" = "docker" ]; then
       \$SUDO docker compose -f "\$INSTALL_DIR/\$COMPOSE_FILE" up -d --build
     else
-      (cd "\$INSTALL_DIR" && \$SUDO npm install && \$SUDO npm run build && \$SUDO npm prune --omit=dev)
+      (cd "\$INSTALL_DIR" && repo_exec npm install && repo_exec npm run build && repo_exec npm prune --omit=dev)
       \$SUDO chown -R ${SERVICE_USER}:${SERVICE_USER} "\$INSTALL_DIR"
       \$SUDO systemctl restart dropvault
     fi
@@ -432,6 +463,30 @@ EOF
 # =============================================================================
 # Execute Installation
 # =============================================================================
+
+if [ "$REFRESH_CLI" = 1 ]; then
+  cli=/usr/local/bin/dropvault
+  [ -f "$cli" ] || die "No installed DropVault CLI found."
+  # Read the existing settings as data, without sourcing the old script.
+  read_setting() {
+    sed -n "s/^$1=\"\\([^\"]*\\)\"$/\\1/p" "$cli"
+  }
+  MODE=$(read_setting MODE)
+  INSTALL_DIR=$(read_setting INSTALL_DIR)
+  DATA_DIR=$(read_setting DATA_DIR)
+  COMPOSE_FILE=$(read_setting COMPOSE_FILE)
+  case "$MODE:$COMPOSE_FILE" in
+    native:|docker:docker-compose.yml|docker:docker-compose.caddy.yml) ;;
+    *) die "Unrecognized installed CLI configuration." ;;
+  esac
+  for dir in "$INSTALL_DIR" "$DATA_DIR"; do
+    [[ "$dir" =~ ^/[a-zA-Z0-9._/[:blank:]-]+$ ]] || die "Unsupported directory in installed CLI."
+  done
+  [ -d "$INSTALL_DIR/.git" ] || die "Missing checkout at $INSTALL_DIR."
+  install_management_cli "$MODE" "$COMPOSE_FILE"
+  ok "Management CLI refreshed. Run dropvault update."
+  exit 0
+fi
 
 ensure_base_packages
 sync_repo
@@ -496,9 +551,9 @@ else
   info "Installing npm dependencies and building DropVault..."
   (
     cd "$INSTALL_DIR"
-    $SUDO npm install --no-audit --no-fund
-    $SUDO npm run build
-    $SUDO npm prune --omit=dev --no-audit --no-fund
+    repo_exec npm install --no-audit --no-fund
+    repo_exec npm run build
+    repo_exec npm prune --omit=dev --no-audit --no-fund
   )
 
   $SUDO mkdir -p "$DATA_DIR" "$CONFIG_DIR"
