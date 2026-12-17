@@ -3273,7 +3273,7 @@ body.dv-dragging .file-card:not(.folder-card):not(.dragging) {
 }
 
 .paste-card.active .paste-card-title {
-    color: #fff;
+    color: var(--text-primary);
 }
 
 .paste-card-actions {
@@ -3477,18 +3477,18 @@ body.dv-dragging .file-card:not(.folder-card):not(.dragging) {
     display: flex;
     position: relative;
     overflow: hidden;
-    background: #08090d;
+    background: var(--bg-base);
 }
 
 .paste-gutter {
     width: 56px;
-    background: #0a0b10;
+    background: var(--bg-subtle);
     border-right: 1px solid var(--border-subtle);
     padding: 1.25rem 0.65rem 1.25rem 0.25rem;
     text-align: right;
     font-family: var(--font-mono);
     font-size: 0.84rem;
-    color: var(--text-disabled);
+    color: var(--text-muted);
     user-select: none;
     line-height: 1.6;
     overflow: hidden;
@@ -3506,7 +3506,7 @@ body.dv-dragging .file-card:not(.folder-card):not(.dragging) {
     border: none;
     outline: none;
     resize: none;
-    color: #e2e8f0;
+    color: var(--text-primary);
     font-family: var(--font-mono);
     font-size: 0.9rem;
     line-height: 1.6;
@@ -5560,8 +5560,8 @@ body.iis-decoy-mode a img {
     margin-bottom: 0.85rem;
     padding: 0.3rem 0.75rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--lg-glass-pill, rgba(255, 255, 255, 0.05));
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
     font-size: 0.78rem;
     font-weight: 600;
 }
@@ -5571,11 +5571,11 @@ body.iis-decoy-mode a img {
 }
 
 .setup-step-dot.active {
-    color: #38bdf8;
+    color: var(--accent-primary, #38bdf8);
 }
 
 .setup-step-dot.done {
-    color: #30d158;
+    color: var(--success, #30d158);
 }
 
 .setup-step-sep {
@@ -5684,15 +5684,15 @@ body.iis-decoy-mode a img {
     font-size: 0.78rem;
     font-weight: 600;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--lg-glass-pill, rgba(255, 255, 255, 0.05));
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
     color: var(--text-muted, #8b949e);
 }
 
 .decoy-step-pill.is-filled {
-    background: rgba(48, 209, 88, 0.14);
-    border-color: rgba(48, 209, 88, 0.45);
-    color: #30d158;
+    background: var(--success-bg, rgba(48, 209, 88, 0.14));
+    border-color: var(--success-border, rgba(48, 209, 88, 0.45));
+    color: var(--success-text, #30d158);
 }
 
 .decoy-picker-actions {

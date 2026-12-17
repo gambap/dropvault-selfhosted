@@ -1106,6 +1106,7 @@ body:not(.iis-decoy-mode) ::-webkit-scrollbar-thumb:hover {
 /* ── Pastebin Liquid Glass Panels (Light + Dark) ── */
 .paste-sidebar,
 .paste-sidebar-header,
+.paste-workspace-header,
 .paste-statusbar {
     background: var(--lg-sheen), var(--lg-glass);
     backdrop-filter: var(--lg-blur);
@@ -1114,18 +1115,53 @@ body:not(.iis-decoy-mode) ::-webkit-scrollbar-thumb:hover {
 }
 
 .paste-workspace,
-.paste-editor-container {
+.paste-empty-workspace {
     background: transparent;
 }
 
+.paste-editor-wrapper {
+    background: rgba(8, 12, 24, 0.72);
+}
+
+[data-theme="light"] .paste-editor-wrapper {
+    background: rgba(255, 255, 255, 0.82);
+}
+
+.paste-gutter {
+    background: rgba(6, 10, 20, 0.56);
+    color: var(--text-muted);
+    border-right: 1px solid var(--border-subtle);
+}
+
+[data-theme="light"] .paste-gutter {
+    background: rgba(15, 23, 42, 0.045);
+    color: var(--text-muted);
+    border-right: 1px solid var(--border-subtle);
+}
+
 .paste-textarea {
-    background: var(--lg-glass-recessed);
+    background: transparent;
     color: var(--text-primary);
+    caret-color: var(--accent-primary);
+}
+
+.paste-textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 0.85;
 }
 
 .paste-card.active {
     background: var(--accent-soft-bg);
     border-color: var(--accent-soft-border);
+}
+
+.paste-card.active .paste-card-title {
+    color: var(--text-primary);
+}
+
+.paste-card-badge {
+    background: var(--lg-glass-pill);
+    color: var(--text-secondary);
 }
 
 /* CLI Modals & Code Boxes (Light + Dark Safe) */
