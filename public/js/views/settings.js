@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { icons } from '../utils/icons.js';
 import { getTheme } from '../utils/theme.js';
+import { mountDecoyPatternPicker } from './decoy.js';
 
 export async function renderSettings(appEl, { renderSidebar, bindCommonEvents, showToast }) {
     let cfg = {};
@@ -77,6 +78,32 @@ export async function renderSettings(appEl, { renderSidebar, bindCommonEvents, s
                                     ${icons.lock}
                                     <span>Update Password</span>
                                 </button>
+                            </div>
+                        </div>
+
+                        <!-- IIS Decoy Unlock Pattern -->
+                        <div class="glass-card pro-card" style="padding: 1.75rem;">
+                            <div class="card-header-block mb-3">
+                                <h3 class="card-title">IIS Decoy Unlock Pattern</h3>
+                                <p class="card-subtitle">Your private 3-tile click sequence on the IIS Windows Server decoy page. Only a PBKDF2-SHA256 digest is stored on the server.</p>
+                            </div>
+                            <button type="button" id="decoy-toggle-btn" class="btn btn-secondary">
+                                ${icons.shieldCheck}
+                                <span>Change Decoy Pattern</span>
+                            </button>
+                            <div id="decoy-editor" style="display:none; margin-top: 1.25rem;">
+                                <div id="settings-decoy-picker"></div>
+                                <div class="input-field-group mt-3">
+                                    <label class="field-label">Confirm Current Password</label>
+                                    <input type="password" id="decoy-current-pwd" class="form-input" placeholder="Enter current password to save new pattern">
+                                </div>
+                                <div class="flex gap-2 mt-3">
+                                    <button type="button" id="decoy-save-btn" class="btn btn-primary" disabled>
+                                        ${icons.check}
+                                        <span>Save New Pattern</span>
+                                    </button>
+                                    <button type="button" id="decoy-cancel-btn" class="btn btn-secondary">Cancel</button>
+                                </div>
                             </div>
                         </div>
 
@@ -197,6 +224,59 @@ export async function renderSettings(appEl, { renderSidebar, bindCommonEvents, s
             showToast(e.message, 'error');
         }
     });
+
+    // IIS Decoy Pattern Rotation
+    {
+        const toggleBtn = document.getElementById('decoy-toggle-btn');
+        const editor = document.getElementById('decoy-editor');
+        const pickerHost = document.getElementById('settings-decoy-picker');
+        const saveBtn = document.getElementById('decoy-save-btn');
+        const cancelBtn = document.getElementById('decoy-cancel-btn');
+        const pwdInput = document.getElementById('decoy-current-pwd');
+        let selectedSeq = [];
+        let pickerCtrl = null;
+
+        toggleBtn.addEventListener('click', () => {
+            editor.style.display = 'block';
+            toggleBtn.style.display = 'none';
+            if (!pickerCtrl) {
+                pickerCtrl = mountDecoyPatternPicker(pickerHost, {
+                    onChange: (seq) => {
+                        selectedSeq = seq;
+                        saveBtn.disabled = seq.length !== 3;
+                    }
+                });
+            } else {
+                pickerCtrl.reset();
+            }
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            editor.style.display = 'none';
+            toggleBtn.style.display = 'inline-flex';
+            pwdInput.value = '';
+            pickerCtrl?.reset();
+        });
+
+        saveBtn.addEventListener('click', async () => {
+            const pwd = pwdInput.value;
+            if (!pwd) return showToast('Enter your current password', 'error');
+            if (selectedSeq.length !== 3) return showToast('Click 3 tiles on the IIS image first', 'error');
+
+            saveBtn.disabled = true;
+            try {
+                await api.updateDecoyPattern(pwd, selectedSeq);
+                showToast('IIS decoy unlock pattern updated!');
+                editor.style.display = 'none';
+                toggleBtn.style.display = 'inline-flex';
+                pwdInput.value = '';
+                pickerCtrl?.reset();
+            } catch (e) {
+                showToast(e.message || 'Failed to update decoy pattern', 'error');
+                saveBtn.disabled = selectedSeq.length !== 3;
+            }
+        });
+    }
 
     // ── Active Sessions ─────────────────────────────────────────────
     const sessionsEl = document.getElementById('sessions-list');

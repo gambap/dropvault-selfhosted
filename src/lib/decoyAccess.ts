@@ -12,7 +12,6 @@ const RATE_PREFIX = 'decoy-rate:';
 const ACCESS_TTL = 60 * 60;
 const RATE_TTL = 15 * 60;
 const MAX_FAILURES = 5;
-const DEFAULT_DIGEST = '542015f4eabe25384092e9558be6a06f3841ce918c30661c7d85cb12f8af8955';
 const SALT = new TextEncoder().encode('iis-10.0.14393-telemetry');
 
 function clientIp(c: Ctx): string {
@@ -40,7 +39,13 @@ async function recordFailure(c: Ctx): Promise<number> {
   return failures;
 }
 
-async function sequenceDigest(sequence: string[]): Promise<string> {
+export function isValidDecoySequence(sequence: unknown): sequence is string[] {
+  return Array.isArray(sequence)
+    && sequence.length === 3
+    && sequence.every(v => typeof v === 'string' && /^[A-Z0-9_]{4,12}$/.test(v));
+}
+
+export async function computeDecoyDigest(sequence: string[]): Promise<string> {
   const material = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(sequence.join(':')),
@@ -63,27 +68,23 @@ function equalDigest(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function hasDecoyAccess(c: Ctx): Promise<boolean> {
-  const token = readDecoyCookie(c);
-  return Boolean(token && await c.env.KV.get(TOKEN_PREFIX + token));
+export async function isSetupComplete(env: Env): Promise<boolean> {
+  const isSetup = await env.DB.prepare("SELECT value FROM config WHERE key = 'is_setup'").first<string>('value');
+  return isSetup === '1';
 }
 
-export async function unlockDecoy(c: Ctx, sequence: unknown): Promise<'ok' | 'invalid' | 'limited'> {
-  if (await hasDecoyAccess(c)) return 'ok';
-  if (await currentFailures(c) >= MAX_FAILURES) return 'limited';
-
-  const validShape = Array.isArray(sequence)
-    && sequence.length === 3
-    && sequence.every(v => typeof v === 'string' && /^[A-Z0-9_]{4,12}$/.test(v));
-
-  const expected = c.env.DECOY_UNLOCK_DIGEST || DEFAULT_DIGEST;
-  const valid = validShape && equalDigest(await sequenceDigest(sequence as string[]), expected);
-
-  if (!valid) {
-    await recordFailure(c);
-    return 'invalid';
+export async function getExpectedDecoyDigest(env: Env): Promise<string | null> {
+  const stored = await env.DB.prepare("SELECT value FROM config WHERE key = 'decoy_unlock_digest'").first<string>('value');
+  if (typeof stored === 'string' && /^[0-9a-f]{64}$/i.test(stored.trim())) {
+    return stored.trim().toLowerCase();
   }
+  if (typeof env.DECOY_UNLOCK_DIGEST === 'string' && /^[0-9a-f]{64}$/i.test(env.DECOY_UNLOCK_DIGEST.trim())) {
+    return env.DECOY_UNLOCK_DIGEST.trim().toLowerCase();
+  }
+  return null;
+}
 
+export async function grantDecoyAccess(c: Ctx): Promise<void> {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
@@ -102,6 +103,33 @@ export async function unlockDecoy(c: Ctx, sequence: unknown): Promise<'ok' | 'in
     sameSite: 'Strict',
     maxAge: ACCESS_TTL,
   });
+}
+
+export async function hasDecoyAccess(c: Ctx): Promise<boolean> {
+  // Fresh uninitialized instance: bypass the decoy so the owner can run first-run setup
+  // and choose their own unique decoy click pattern.
+  if (!(await isSetupComplete(c.env))) return true;
+  const token = readDecoyCookie(c);
+  return Boolean(token && await c.env.KV.get(TOKEN_PREFIX + token));
+}
+
+export async function unlockDecoy(c: Ctx, sequence: unknown): Promise<'ok' | 'invalid' | 'limited'> {
+  if (await hasDecoyAccess(c)) return 'ok';
+  if (await currentFailures(c) >= MAX_FAILURES) return 'limited';
+
+  const expected = await getExpectedDecoyDigest(c.env);
+  const valid = Boolean(
+    expected
+    && isValidDecoySequence(sequence)
+    && equalDigest(await computeDecoyDigest(sequence), expected)
+  );
+
+  if (!valid) {
+    await recordFailure(c);
+    return 'invalid';
+  }
+
+  await grantDecoyAccess(c);
   return 'ok';
 }
 

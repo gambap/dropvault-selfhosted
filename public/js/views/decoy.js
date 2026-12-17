@@ -1,9 +1,9 @@
 /**
- * IIS 10 Windows Server Default Page Handler
- * Collects the hidden click sequence. Validation happens only on the Worker.
+ * IIS 10 Windows Server Default Page Handler + Interactive Decoy Pattern Picker
+ * Collects the hidden 3-tile click sequence. Validation happens only on the server.
  */
 
-const _GRID_MAP = [
+export const DECOY_GRID_MAP = [
     [16, 162, 105, 105, 'R0C0'],
     [226, 162, 105, 105, 'R0C2'],
     [331, 162, 105, 105, 'R0C3'],
@@ -29,12 +29,123 @@ const _GRID_MAP = [
 ];
 
 function _resolveGrid(x, y) {
-    for (const [gx, gy, gw, gh, id] of _GRID_MAP) {
+    for (const [gx, gy, gw, gh, id] of DECOY_GRID_MAP) {
         if (x >= gx && x <= gx + gw && y >= gy && y <= gy + gh) {
             return id;
         }
     }
     return null;
+}
+
+/**
+ * Mounts an interactive IIS mosaic pattern picker inside `containerEl`.
+ * Lets the admin click any 3 valid tiles in order to choose their unique unlock sequence.
+ */
+export function mountDecoyPatternPicker(containerEl, { onChange } = {}) {
+    let sequence = [];
+
+    containerEl.innerHTML = `
+        <div class="decoy-picker-root">
+            <div class="decoy-picker-stage" id="dv-decoy-stage">
+                <img src="/iisstart.png" alt="IIS Windows Server Decoy" class="decoy-picker-img" draggable="false">
+                <div class="decoy-picker-overlay">
+                    ${DECOY_GRID_MAP.map(([gx, gy, gw, gh, id]) => `
+                        <button
+                            type="button"
+                            class="decoy-tile"
+                            data-tile-id="${id}"
+                            title="Tile ${id}"
+                            style="left:${(gx / 960 * 100).toFixed(4)}%;top:${(gy / 600 * 100).toFixed(4)}%;width:${(gw / 960 * 100).toFixed(4)}%;height:${(gh / 600 * 100).toFixed(4)}%;"
+                        ></button>
+                    `).join('')}
+                </div>
+            </div>
+            <div class="decoy-picker-bar">
+                <div class="decoy-picker-steps" id="dv-decoy-steps">
+                    <span class="decoy-step-pill" data-step="0">1. Click a tile</span>
+                    <span class="decoy-step-pill" data-step="1">2. Click a tile</span>
+                    <span class="decoy-step-pill" data-step="2">3. Click a tile</span>
+                </div>
+                <div class="decoy-picker-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="dv-decoy-undo" disabled>Undo</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="dv-decoy-reset" disabled>Reset</button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    const tileButtons = Array.from(containerEl.querySelectorAll('.decoy-tile'));
+    const stepPills = Array.from(containerEl.querySelectorAll('.decoy-step-pill'));
+    const undoBtn = containerEl.querySelector('#dv-decoy-undo');
+    const resetBtn = containerEl.querySelector('#dv-decoy-reset');
+
+    const syncUI = () => {
+        // Group step numbers per tile (supports clicking the same tile multiple times)
+        const stepsByTile = new Map();
+        sequence.forEach((tileId, idx) => {
+            if (!stepsByTile.has(tileId)) stepsByTile.set(tileId, []);
+            stepsByTile.get(tileId).push(idx + 1);
+        });
+
+        for (const btn of tileButtons) {
+            const id = btn.dataset.tileId;
+            const picks = stepsByTile.get(id);
+            if (picks && picks.length > 0) {
+                btn.classList.add('is-selected');
+                btn.innerHTML = `<span class="decoy-tile-badge">${picks.join(' · ')}</span>`;
+            } else {
+                btn.classList.remove('is-selected');
+                btn.innerHTML = '';
+            }
+            btn.classList.toggle('is-locked', sequence.length >= 3 && !picks);
+        }
+
+        stepPills.forEach((pill, i) => {
+            const tile = sequence[i];
+            if (tile) {
+                pill.classList.add('is-filled');
+                pill.textContent = `${i + 1}. ${tile}`;
+            } else {
+                pill.classList.remove('is-filled');
+                pill.textContent = i === sequence.length ? `${i + 1}. Click a tile` : `${i + 1}. —`;
+            }
+        });
+
+        undoBtn.disabled = sequence.length === 0;
+        resetBtn.disabled = sequence.length === 0;
+        if (typeof onChange === 'function') {
+            onChange([...sequence]);
+        }
+    };
+
+    for (const btn of tileButtons) {
+        btn.addEventListener('click', () => {
+            if (sequence.length >= 3) return;
+            sequence.push(btn.dataset.tileId);
+            syncUI();
+        });
+    }
+
+    undoBtn.addEventListener('click', () => {
+        if (sequence.length === 0) return;
+        sequence.pop();
+        syncUI();
+    });
+
+    resetBtn.addEventListener('click', () => {
+        sequence = [];
+        syncUI();
+    });
+
+    syncUI();
+
+    return {
+        getSequence: () => [...sequence],
+        reset: () => {
+            sequence = [];
+            syncUI();
+        }
+    };
 }
 
 export function renderDecoy(appEl, onUnlock) {

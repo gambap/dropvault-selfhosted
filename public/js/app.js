@@ -108,7 +108,7 @@ const router = async () => {
     const { authenticated } = await api.checkSession();
 
     if (!authenticated) {
-        const { unlocked } = await api.checkDecoyAccess();
+        const { unlocked, setupRequired } = await api.checkDecoyAccess();
         if (!unlocked) {
             activeView = 'decoy';
             dashboardInstance = null;
@@ -124,7 +124,7 @@ const router = async () => {
         dashboardInstance = null;
         pasteInstance = null;
         document.body.classList.remove('iis-decoy-mode');
-        document.title = 'DropVault - Sign In';
+        document.title = setupRequired ? 'DropVault - First-Run Setup' : 'DropVault - Sign In';
         setAppFavicon(true);
         return views.login();
     }

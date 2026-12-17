@@ -5545,3 +5545,176 @@ body.iis-decoy-mode a img {
     gap: 0.35rem;
     flex-shrink: 0;
 }
+
+
+/* ── First-Run Setup Wizard & IIS Decoy Pattern Picker ────────────────── */
+.auth-card-wide {
+    max-width: 760px !important;
+    width: min(94vw, 760px) !important;
+}
+
+.setup-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.setup-step-dot {
+    color: var(--text-muted, #8b949e);
+}
+
+.setup-step-dot.active {
+    color: #38bdf8;
+}
+
+.setup-step-dot.done {
+    color: #30d158;
+}
+
+.setup-step-sep {
+    opacity: 0.45;
+}
+
+.decoy-picker-root {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.decoy-picker-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 960 / 600;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #0d1117;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    user-select: none;
+}
+
+.decoy-picker-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    pointer-events: none;
+}
+
+.decoy-picker-overlay {
+    position: absolute;
+    inset: 0;
+}
+
+.decoy-tile {
+    position: absolute;
+    padding: 0;
+    margin: 0;
+    background: rgba(56, 189, 248, 0.08);
+    border: 2px solid rgba(56, 189, 248, 0.45);
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+}
+
+.decoy-tile:hover:not(.is-locked) {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+    z-index: 2;
+}
+
+.decoy-tile.is-selected {
+    background: rgba(48, 209, 88, 0.32);
+    border: 2.5px solid #30d158;
+    box-shadow: 0 0 16px rgba(48, 209, 88, 0.45);
+    z-index: 3;
+}
+
+.decoy-tile.is-locked {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.decoy-tile-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #0b1220;
+    color: #30d158;
+    border: 1.5px solid #30d158;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.decoy-picker-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.decoy-picker-steps {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.decoy-step-pill {
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text-muted, #8b949e);
+}
+
+.decoy-step-pill.is-filled {
+    background: rgba(48, 209, 88, 0.14);
+    border-color: rgba(48, 209, 88, 0.45);
+    color: #30d158;
+}
+
+.decoy-picker-actions {
+    display: flex;
+    gap: 0.45rem;
+}
+
+.decoy-picker-hint {
+    margin: 0.85rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-muted, #9aa4b2);
+}
+
+.setup-step2-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.setup-step2-actions .auth-submit-btn {
+    flex: 1;
+    margin-top: 0;
+}

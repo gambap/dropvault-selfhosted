@@ -5,13 +5,27 @@ import { authMiddleware } from '../middleware/auth';
 
 import { hashPassword, verifyPassword } from '../utils/crypto';
 import { createSession, listSessions, revokeSessions } from '../lib/sessions';
-import { decoyAccessMiddleware, hasDecoyAccess, revokeDecoyAccess, unlockDecoy } from '../lib/decoyAccess';
+import {
+  computeDecoyDigest,
+  decoyAccessMiddleware,
+  grantDecoyAccess,
+  hasDecoyAccess,
+  isSetupComplete,
+  isValidDecoySequence,
+  revokeDecoyAccess,
+  unlockDecoy,
+} from '../lib/decoyAccess';
 
 const authApi = new Hono<{ Bindings: Env, Variables: Variables }>();
 
-// The camouflage gate is validated by the Worker. The browser only receives an
-// opaque HttpOnly token, so editing storage or copying a constant cannot unlock it.
+// The camouflage gate is validated by the server. Before initial setup completes,
+// the gate is bypassed so the owner lands directly on first-run setup and chooses
+// their own unique 3-tile decoy unlock pattern.
 authApi.get('/decoy', async (c) => {
+  const setupDone = await isSetupComplete(c.env);
+  if (!setupDone) {
+    return c.json({ unlocked: true, setupRequired: true });
+  }
   return c.json({ unlocked: await hasDecoyAccess(c) });
 });
 
@@ -42,26 +56,34 @@ authApi.get('/status', decoyAccessMiddleware, async (c) => {
   return c.json({ setupRequired: isSetup === '0' });
 });
 
-// Setup admin account
+// Setup admin account + unique per-instance IIS decoy unlock pattern
 authApi.post('/setup', decoyAccessMiddleware, async (c) => {
   const isSetup = await c.env.DB.prepare("SELECT value FROM config WHERE key = 'is_setup'").first('value');
   if (isSetup === '1') {
     return c.json({ error: 'Already setup' }, 400);
   }
 
-  const { username, password } = await c.req.json();
+  const { username, password, decoySequence } = await c.req.json();
   if (!username || !password || password.length < 8) {
     return c.json({ error: 'Invalid username or password (min 8 chars)' }, 400);
   }
+  if (!isValidDecoySequence(decoySequence)) {
+    return c.json({ error: 'Please select a 3-tile unlock pattern on the IIS decoy page' }, 400);
+  }
 
   const { hash, salt } = await hashPassword(password);
+  const decoyDigest = await computeDecoyDigest(decoySequence);
   const userId = crypto.randomUUID();
   const passwordHashStr = `${salt}:${hash}`;
 
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)").bind(userId, username, passwordHashStr),
+    c.env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('decoy_unlock_digest', ?)").bind(decoyDigest),
     c.env.DB.prepare("UPDATE config SET value = '1' WHERE key = 'is_setup'")
   ]);
+
+  await grantDecoyAccess(c);
+  await createSession(c, userId, 'password');
 
   return c.json({ success: true });
 });
@@ -128,6 +150,35 @@ authApi.put('/password', authMiddleware, async (c) => {
   const signedOut = signOutOthers ? await revokeSessions(c) : 0;
 
   return c.json({ success: true, signed_out: signedOut });
+});
+
+// Update IIS decoy unlock pattern
+authApi.put('/decoy-pattern', authMiddleware, async (c) => {
+  const userId = c.get('userId');
+  const { currentPassword, decoySequence } = await c.req.json().catch(() => ({}));
+
+  if (!currentPassword) {
+    return c.json({ error: 'Current password is required' }, 400);
+  }
+  if (!isValidDecoySequence(decoySequence)) {
+    return c.json({ error: 'Please select a 3-tile unlock pattern on the IIS decoy page' }, 400);
+  }
+
+  const user = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?").bind(userId).first();
+  if (!user) {
+    return c.json({ error: 'User not found' }, 404);
+  }
+
+  const [salt, hash] = (user.password_hash as string).split(':');
+  const isValid = await verifyPassword(currentPassword, hash, salt);
+  if (!isValid) {
+    return c.json({ error: 'Incorrect current password' }, 400);
+  }
+
+  const digest = await computeDecoyDigest(decoySequence);
+  await c.env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('decoy_unlock_digest', ?)").bind(digest).run();
+
+  return c.json({ success: true });
 });
 
 // Active sessions (devices signed in to the admin UI)

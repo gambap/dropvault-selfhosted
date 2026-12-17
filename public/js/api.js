@@ -60,10 +60,11 @@ export const api = {
             return { authenticated: false };
         } catch { return { authenticated: false }; }
     },
-    async setup(username, password) { return this.request('/auth/setup', { method: 'POST', body: JSON.stringify({ username, password }) }); },
+    async setup(username, password, decoySequence) { return this.request('/auth/setup', { method: 'POST', body: JSON.stringify({ username, password, decoySequence }) }); },
     async login(username, password) { return this.request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }); },
     async logout() { return this.request('/auth/logout', { method: 'POST' }); },
     async changePassword(currentPassword, newPassword, signOutOthers = false) { return this.request('/auth/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword, signOutOthers }) }); },
+    async updateDecoyPattern(currentPassword, decoySequence) { return this.request('/auth/decoy-pattern', { method: 'PUT', body: JSON.stringify({ currentPassword, decoySequence }) }); },
     async listSessions() { return this.request('/auth/sessions'); },
     async revokeOtherSessions() { return this.request('/auth/sessions/revoke-others', { method: 'POST' }); },
     async revokeSession(ref) { return this.request(`/auth/sessions/${encodeURIComponent(ref)}`, { method: 'DELETE' }); },

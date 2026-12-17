@@ -623,6 +623,6 @@ if [ "$TLS_MODE" = "none" ]; then
   echo "       --domain your.domain.com or --auto-sslip for instant Let's Encrypt TLS."
   echo ""
 fi
-echo -e "  ${YELLOW}First-Run Security Tip:${NC} Unlock the IIS decoy, create your admin account,"
-echo "  then change the default /dropvault-admin path immediately in Settings!"
+echo -e "  ${YELLOW}First-Run Setup:${NC} Open ${BASE_URL}/ to create your admin password and pick"
+echo "  your own unique 3-tile IIS decoy unlock pattern (the decoy activates right after setup)."
 echo ""

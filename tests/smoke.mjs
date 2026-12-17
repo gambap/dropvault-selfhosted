@@ -70,7 +70,7 @@ async function req(jar, pathname, init = {}) {
   return res;
 }
 
-function startServer(decoyDigest) {
+function startServer() {
   const child = spawn(process.execPath, ['--no-warnings=ExperimentalWarning', serverEntry], {
     cwd: rootDir,
     env: {
@@ -79,7 +79,6 @@ function startServer(decoyDigest) {
       PORT: String(PORT),
       DATA_DIR: tempDataDir,
       PUBLIC_DIR: path.join(rootDir, 'public'),
-      DECOY_UNLOCK_DIGEST: decoyDigest,
       TRUST_PROXY: 'true',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -117,11 +116,11 @@ async function stopServer(child) {
 }
 
 const TEST_SEQ = ['R0C0', 'R1C1', 'R2C2'];
+const ROTATED_SEQ = ['R3C2', 'R2C6_5', 'R0C3'];
 let child = null;
 
 try {
-  const digest = await computeDecoyDigest(TEST_SEQ);
-  child = startServer(digest);
+  child = startServer();
   const health = await waitHealthy();
   assert.equal(health.status, 'ok');
   assert.equal(health.mode, 'selfhosted');
@@ -137,43 +136,81 @@ try {
   assert.equal(swRes.status, 200);
   console.log('✓ 2. Static assets & Service Worker served properly');
 
-  // 3. Decoy gate
+  // 3. Fresh install bypasses decoy so admin goes straight to first-run setup + pattern picker
   const jar = new CookieJar();
   let r = await req(jar, '/api/auth/decoy');
-  assert.deepEqual(await r.json(), { unlocked: false });
-  r = await req(jar, '/api/auth/status');
-  assert.equal(r.status, 404);
-
-  r = await req(jar, '/api/auth/decoy', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.42' },
-    body: JSON.stringify({ sequence: TEST_SEQ }),
-  });
-  assert.equal(r.status, 200);
-  r = await req(jar, '/api/auth/decoy');
-  assert.deepEqual(await r.json(), { unlocked: true });
+  assert.deepEqual(await r.json(), { unlocked: true, setupRequired: true });
   r = await req(jar, '/api/auth/status');
   assert.deepEqual(await r.json(), { setupRequired: true });
-  console.log('✓ 3. IIS decoy unlock gate works over HTTP');
 
-  // 4. First-run setup, login, active sessions, OTL
+  // Setup must reject missing decoySequence
   r = await req(jar, '/api/auth/setup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: 'admin', password: 'SuperSecretPassword123!' }),
   });
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 400);
 
-  r = await req(jar, '/api/auth/login', {
+  // Setup with admin account + chosen 3-tile decoy pattern logs in immediately
+  r = await req(jar, '/api/auth/setup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.42', 'User-Agent': 'SmokeTest/1.0' },
-    body: JSON.stringify({ username: 'admin', password: 'SuperSecretPassword123!' }),
+    body: JSON.stringify({ username: 'admin', password: 'SuperSecretPassword123!', decoySequence: TEST_SEQ }),
   });
   assert.equal(r.status, 200);
 
+  // Now that setup is complete, a fresh visitor MUST hit the decoy gate
+  const visitorJar = new CookieJar();
+  r = await req(visitorJar, '/api/auth/decoy');
+  assert.deepEqual(await r.json(), { unlocked: false });
+  r = await req(visitorJar, '/api/auth/status');
+  assert.equal(r.status, 404);
+
+  // Wrong pattern must fail
+  r = await req(visitorJar, '/api/auth/decoy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.99' },
+    body: JSON.stringify({ sequence: ['R0C2', 'R0C3', 'R3C3'] }),
+  });
+  assert.equal(r.status, 404);
+
+  // Chosen per-instance pattern must unlock
+  r = await req(visitorJar, '/api/auth/decoy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.99' },
+    body: JSON.stringify({ sequence: TEST_SEQ }),
+  });
+  assert.equal(r.status, 200);
+  r = await req(visitorJar, '/api/auth/decoy');
+  assert.deepEqual(await r.json(), { unlocked: true });
+  console.log('✓ 3. Zero-decoy first-run setup & per-instance IIS decoy pattern verified');
+
+  // 4. Verify session from setup, pattern rotation, active sessions, OTL
   r = await req(jar, '/api/auth/me');
   const me = await r.json();
   assert.equal(me.authenticated, true);
+
+  // Rotate decoy pattern in Settings
+  r = await req(jar, '/api/auth/decoy-pattern', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword: 'SuperSecretPassword123!', decoySequence: ROTATED_SEQ }),
+  });
+  assert.equal(r.status, 200);
+
+  const rotatedVisitor = new CookieJar();
+  r = await req(rotatedVisitor, '/api/auth/decoy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.88' },
+    body: JSON.stringify({ sequence: TEST_SEQ }),
+  });
+  assert.equal(r.status, 404);
+  r = await req(rotatedVisitor, '/api/auth/decoy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.88' },
+    body: JSON.stringify({ sequence: ROTATED_SEQ }),
+  });
+  assert.equal(r.status, 200);
 
   r = await req(jar, '/api/auth/sessions');
   const sessions = (await r.json()).sessions;
@@ -378,7 +415,7 @@ try {
 
   // 13. Persistence across full server restart
   await stopServer(child);
-  child = startServer(digest);
+  child = startServer();
   await waitHealthy();
 
   r = await req(jar, '/api/auth/me');

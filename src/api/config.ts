@@ -12,6 +12,10 @@ configApi.use('/*', authMiddleware);
 configApi.get('/', async (c) => {
   const { results } = await c.env.DB.prepare("SELECT key, value FROM config").all();
   const config = results.reduce((acc: any, row: any) => {
+    if (row.key === 'decoy_unlock_digest') {
+      acc.has_custom_decoy_pattern = Boolean(row.value);
+      return acc;
+    }
     acc[row.key] = row.value;
     return acc;
   }, {});
@@ -48,6 +52,7 @@ configApi.post('/dev/reset-db', async (c) => {
     c.env.DB.prepare("DELETE FROM files"),
     c.env.DB.prepare("DELETE FROM folders"),
     c.env.DB.prepare("DELETE FROM users"),
+    c.env.DB.prepare("DELETE FROM config WHERE key = 'decoy_unlock_digest'"),
     c.env.DB.prepare("UPDATE config SET value = '0' WHERE key = 'is_setup'"),
     c.env.DB.prepare("UPDATE config SET value = '0' WHERE key = 'dev_mode'"),
   ]);

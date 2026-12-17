@@ -140,12 +140,13 @@ Everything persistent lives inside `DATA_DIR` (`/var/lib/dropvault` on VPS insta
 
 ---
 
-## 🔐 First-Run Security Checklist
+## 🔐 First-Run Setup & Security
 
-1. Visit your DropVault URL — you'll see the **IIS Windows Server** decoy page.
-2. Perform the unlock click sequence (or navigate after unlocking) to reach first-run admin setup.
-3. Create your admin account, then open **Settings** and **change the default `/dropvault-admin` path** immediately.
-4. Always use **HTTPS** (Caddy `--domain` or `--auto-sslip`) in production so browser Web Crypto (`crypto.subtle`), `__Host-` cookies, and streaming Service Worker decryption are active.
+1. Open your DropVault URL — on a fresh install, there is **no decoy gate** blocking initial setup.
+2. **Step 1:** Create your master admin username & password.
+3. **Step 2:** Click any **3 tiles** on the interactive **IIS Windows Server** mosaic to choose your instance's **unique private unlock pattern** (only its PBKDF2-SHA256 digest is stored).
+4. Once setup finishes, the IIS decoy activates immediately for all unauthenticated visitors. You can rotate your decoy pattern anytime in **Settings → IIS Decoy Unlock Pattern**.
+5. Always use **HTTPS** (Caddy `--domain` or `--auto-sslip`) in production so browser Web Crypto (`crypto.subtle`), `__Host-` cookies, and streaming Service Worker decryption are active.
 
 ---
 
